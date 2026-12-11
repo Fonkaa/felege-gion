@@ -1,0 +1,184 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: felegegion_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: felegegion_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: felegegion_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+volumes:
+  pgdata:
+  redisdata:
+```[cite: 8]
+
+---
+
+### 2. Core PostgreSQL Entity Schema (`backend/src/database/schema.sql`)
+This implements the primary tables, constraints (such as unique normalized plate numbers and atomic seat locking), and state models outlined in your SRS[cite: 23, 24]:
+
+```sql
+-- Enable UUID extension
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- Companies Table
+CREATE TABLE companies (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name VARCHAR(255) NOT NULL,
+    logo TEXT,
+    contact_phone VARCHAR(50),
+    status VARCHAR(50) DEFAULT 'ACTIVE',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Users Table
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    phone VARCHAR(50) UNIQUE NOT NULL,
+    name VARCHAR(255),
+    gender VARCHAR(20),
+    date_of_birth DATE,
+    email VARCHAR(255),
+    language VARCHAR(10) DEFAULT 'en', -- 'en' or 'am'
+    role VARCHAR(50) DEFAULT 'PASSENGER',
+    status VARCHAR(50) DEFAULT 'ACTIVE',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Bus Types & Dynamic Seat Layouts
+CREATE TABLE bus_types (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    company_id UUID REFERENCES companies(id),
+    name VARCHAR(100) NOT NULL,
+    description TEXT,
+    amenities JSONB,
+    default_layout JSONB NOT NULL
+);
+
+-- Fleet Registry (Buses)
+CREATE TABLE buses (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    company_id UUID REFERENCES companies(id),
+    plate_number VARCHAR(50) UNIQUE NOT NULL, -- Normalized uppercase unique targa
+    name_code VARCHAR(100),
+    bus_type_id UUID REFERENCES bus_types(id),
+    status VARCHAR(50) DEFAULT 'ACTIVE', -- ACTIVE, MAINTENANCE, RETIRED
+    insurance_expiry DATE,
+    inspection_expiry DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Routes & Stations
+CREATE TABLE stations (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    city VARCHAR(100) NOT NULL,
+    name JSONB NOT NULL, -- Multilingual support e.g. {"en": "Addis Ababa", "am": "አዲስ አበባ"}
+    latitude DECIMAL(10, 8),
+    longitude DECIMAL(11, 8)
+);
+
+CREATE TABLE routes (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    company_id UUID REFERENCES companies(id),
+    name VARCHAR(255) NOT NULL,
+    origin_station_id UUID REFERENCES stations(id),
+    destination_station_id UUID REFERENCES stations(id)
+);
+
+-- Trips
+CREATE TABLE trips (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    route_id UUID REFERENCES routes(id),
+    bus_id UUID REFERENCES buses(id),
+    departure_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    status VARCHAR(50) DEFAULT 'SCHEDULED', -- SCHEDULED, BOARDING, DEPARTED, COMPLETED, CANCELLED
+    price_snapshot JSONB NOT NULL
+);
+
+-- Trip Seats (Seat Map & Concurrency Control)
+CREATE TABLE trip_seats (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    trip_id UUID REFERENCES trips(id) ON DELETE CASCADE,
+    seat_label VARCHAR(20) NOT NULL,
+    category VARCHAR(50) DEFAULT 'Standard',
+    status VARCHAR(20) DEFAULT 'AVAILABLE', -- AVAILABLE, HELD, BOOKED, BLOCKED
+    held_expires_at TIMESTAMP WITH TIME ZONE,
+    UNIQUE(trip_id, seat_label)
+);
+
+-- Bookings & Tickets
+CREATE TABLE bookings (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES users(id),
+    trip_id UUID REFERENCES trips(id),
+    status VARCHAR(50) DEFAULT 'PENDING', -- PENDING, CONFIRMED, CANCELLED
+    total_amount INT NOT NULL, -- Stored in smallest unit (e.g., cents/santim)
+    currency VARCHAR(10) DEFAULT 'ETB',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE tickets (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    booking_id UUID REFERENCES bookings(id) ON DELETE CASCADE,
+    seat_label VARCHAR(20) NOT NULL,
+    passenger_name VARCHAR(255) NOT NULL,
+    passenger_phone VARCHAR(50) NOT NULL,
+    qr_code TEXT UNIQUE NOT NULL,
+    boarded_at TIMESTAMP WITH TIME ZONE,
+    status VARCHAR(20) DEFAULT 'VALID'
+);
+```[cite: 12, 23, 24]
+
+---
+
+### 3. Bilingual Localization Dictionaries (`en` and `am`)
+Let's populate the initial translation dictionaries so every interface component can dynamically toggle between **English** and **Amharic (አማርኛ)**.
+
+* **English Translation (`backend/src/i18n/locales/en/translation.json` & app equivalents)**:
+```json
+{
+  "welcome": "Welcome to Felegegion Bus",
+  "auth_title": "Sign in with Phone Number",
+  "otp_sent": "Verification code sent successfully",
+  "seat_held": "Seat successfully held for 10 minutes",
+  "seat_taken": "Seat just taken by another user",
+  "payment_success": "Payment successful, e-ticket generated",
+  "trip_status_departed": "Bus has departed",
+  "test_mode_notice": "TEST MODE: No real money or SMS is processed."
+}
+```[cite: 10, 12, 14, 28, 29]
+
+* **Amharic Translation (`backend/src/i18n/locales/am/translation.json` & app equivalents)**:
+```json
+{
+  "welcome": "ወደ ፈለገጊዮን ባስ እንኳን ደህና መጡ",
+  "auth_title": "በስልክ ቁጥር ይግቡ",
+  "otp_sent": "የማረጋገጫ ኮድ ተልኳል",
+  "seat_held": "መቀመጫው ለ 10 ደቂቃዎች ተይዟል",
+  "seat_taken": "ይህ መቀመጫ በሌላ ተጠቃሚ ተይዟል",
+  "payment_success": "ክፍያው ተሳክቷል፣ ቲኬትዎ ተዘጋጅቷል",
+  "trip_status_departed": "ባሱ ተነሻል",
+  "test_mode_notice": "የሙከራ ሁኔታ (TEST MODE): እውነተኛ ገንዘብ ወይም ኤስኤምኤስ አይጠቀምም ።"
+}
+```[cite: 10, 12, 14, 28, 29]
+
+---
+
+### What would you like to build next?
+1. **Backend Authentication Module** (Phone number validation + 6-digit OTP generation with test mode support like `123456`)[cite: 10].
+2. **Seat Locking Service with Redis & PostgreSQL** (Handling simultaneous selections and the 10-minute hold countdown timer)[cite: 8, 12, 28].
+3. **Mobile App Navigation & Core Screens Setup** (React Native scaffolding for Passenger/Driver flows)[cite: 6, 8, 20].
