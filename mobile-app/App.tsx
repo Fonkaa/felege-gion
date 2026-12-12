@@ -1112,13 +1112,10 @@ if (Platform.OS !== 'web') {
 
 function getApiBaseUrls(): string[] {
   const env = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (env) return [env.replace(/\/+$/, '')];
-
-  if (Platform.OS === 'web') return ['http://localhost:3000'];
-
-  const hostUri = Constants.expoConfig?.hostUri;
-  const host = hostUri ? hostUri.split(':')[0] : '127.0.0.1';
-  return [`http://${host}:3000`];
+  if (env && env.startsWith('http')) {
+    return [env.replace(/\/+$/, '')];
+  }
+  return ['https://felege-gion.onrender.com'];
 }
 
 async function fetchJsonWithFallback(path: string, init?: RequestInit): Promise<any> {
@@ -2601,6 +2598,7 @@ export default function App() {
   const [latestUserTicket, setLatestUserTicket] = useState<any>(null);
   const [lastSeenNewsId, setLastSeenNewsId] = useState<number>(0);
   const [newNewsBanner, setNewNewsBanner] = useState<any>(null);
+  const notifiedNewsIdRef = React.useRef<number>(0);
   const [searchText, setSearchText] = useState('');
   const [selectedTripForSeats, setSelectedTripForSeats] = useState<any>(null);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
@@ -2708,61 +2706,65 @@ export default function App() {
     }
   }, []);
 
-  const fetchGlobalNewsAndNotify = useCallback(async () => {
-    try {
-      const phoneParam = currentUser?.phone
-        ? `?phone=${encodeURIComponent(currentUser.phone)}`
-        : '';
-      const [newsRes, ticketsRes] = await Promise.all([
-        fetchJsonWithFallback(`/api/v1/admin/news${phoneParam}`).catch(() => []),
-        currentUser?.phone
-          ? fetchJsonWithFallback(
-              `/api/v1/admin/bookings/passenger?phone=${encodeURIComponent(currentUser.phone)}`
-            ).catch(() => [])
-          : Promise.resolve([]),
-      ]);
+ // 2. Updated fetchGlobalNewsAndNotify: checks once when called, notifies once per news ID
+const fetchGlobalNewsAndNotify = useCallback(async () => {
+  try {
+    const phoneParam = currentUser?.phone
+      ? `?phone=${encodeURIComponent(currentUser.phone)}`
+      : '';
+    const [newsRes, ticketsRes] = await Promise.all([
+      fetchJsonWithFallback(`/api/v1/admin/news${phoneParam}`).catch(() => []),
+      currentUser?.phone
+        ? fetchJsonWithFallback(
+            `/api/v1/admin/bookings/passenger?phone=${encodeURIComponent(currentUser.phone)}`
+          ).catch(() => [])
+        : Promise.resolve([]),
+    ]);
 
-      const rawItems = Array.isArray(newsRes) ? newsRes : [];
-      const items = await mergeLocalEngagement(rawItems, currentUser?.phone);
-      const userTickets = Array.isArray(ticketsRes) ? ticketsRes : [];
-      const activeTicket = userTickets[0] || null;
+    const rawItems = Array.isArray(newsRes) ? newsRes : [];
+    const items = await mergeLocalEngagement(rawItems, currentUser?.phone);
+    const userTickets = Array.isArray(ticketsRes) ? ticketsRes : [];
+    const activeTicket = userTickets[0] || null;
 
-      setNewsList(items);
-      setLatestUserTicket(activeTicket);
+    setNewsList(items);
+    setLatestUserTicket(activeTicket);
 
-      if (items.length > 0) {
-        const newest = items[0];
-        const newestIdNum = Number(newest.id || 0);
-        const newestIdStr = String(newest.id);
-        const lastSeenRaw = await AsyncStorage.getItem(LAST_SEEN_NEWS_ID_KEY);
-        const lastSeenNum = Number(lastSeenRaw || 0);
+    if (items.length > 0) {
+      const newest = items[0];
+      const newestIdNum = Number(newest.id || 0);
+      const lastSeenRaw = await AsyncStorage.getItem(LAST_SEEN_NEWS_ID_KEY);
+      const lastSeenNum = Number(lastSeenRaw || 0);
 
-        if (newestIdNum > lastSeenNum && lastSeenRaw !== newestIdStr) {
-          setNewNewsBanner(newest);
-          const resolvedBody = resolveNewsPlaceholders(newest.message, currentUser, activeTicket);
+      if (newestIdNum > lastSeenNum) {
+        setNewNewsBanner(newest);
+      }
 
-          if (Platform.OS !== 'web') {
-            const granted = await ensureNotificationPermissions();
-            if (granted) {
-              await Notifications.scheduleNotificationAsync({
-                content: {
-                  title: `📢 ${newest.title || t.newNewsAlertTitle}`,
-                  body: resolvedBody,
-                  sound: 'default',
-                  ...(Platform.OS === 'android' ? { channelId: 'departure-alerts' } : {}),
-                },
-                trigger: null,
-              });
-            }
-          } else if (lastSeenRaw !== null) {
-            Alert.alert(`📢 ${newest.title || t.newNewsAlertTitle}`, resolvedBody);
+      if (newestIdNum > 0 && newestIdNum > notifiedNewsIdRef.current) {
+        notifiedNewsIdRef.current = newestIdNum;
+        const resolvedBody = resolveNewsPlaceholders(newest.message, currentUser, activeTicket);
+
+        if (Platform.OS !== 'web') {
+          const granted = await ensureNotificationPermissions();
+          if (granted) {
+            await Notifications.scheduleNotificationAsync({
+              content: {
+                title: `📢 ${newest.title || t.newNewsAlertTitle}`,
+                body: resolvedBody,
+                sound: 'default',
+                ...(Platform.OS === 'android' ? { channelId: 'departure-alerts' } : {}),
+              },
+              trigger: null,
+            });
           }
+        } else if (lastSeenRaw !== null) {
+          Alert.alert(`📢 ${newest.title || t.newNewsAlertTitle}`, resolvedBody);
         }
       }
-    } catch {
-      // ignore transient network errors
     }
-  }, [currentUser, mergeLocalEngagement, t.newNewsAlertTitle]);
+  } catch {
+    // ignore transient network errors
+  }
+}, [currentUser, mergeLocalEngagement, t.newNewsAlertTitle]);
 
   const markNewsAsSeen = useCallback(async () => {
     const maxId = newsList.reduce(
@@ -2909,39 +2911,29 @@ export default function App() {
       addNewsComment,
     ]
   );
+// 3. Updated polling & AppState effect: no 3000ms news loop, no news call on AppState resume
+useEffect(() => {
+  if (!currentUser) return;
 
-  useEffect(() => {
-    if (!currentUser) return;
+  void fetchTrips();
+  void fetchPaymentSettings();
 
+  const tripsInterval = setInterval(() => {
+    setClockTick((c) => c + 1);
     void fetchTrips();
-    void fetchPaymentSettings();
-    void fetchGlobalNewsAndNotify();
+  }, 10000);
 
-    // Poll news every 3 seconds so broadcasts show up without manual refresh
-    const newsInterval = setInterval(() => {
-      void fetchGlobalNewsAndNotify();
-    }, 3000);
-
-    // Poll trips every 10 seconds
-    const tripsInterval = setInterval(() => {
-      setClockTick((c) => c + 1);
+  const appStateSub = AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
       void fetchTrips();
-    }, 10000);
+    }
+  });
 
-    // Sync immediately whenever the app becomes active
-    const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void fetchGlobalNewsAndNotify();
-        void fetchTrips();
-      }
-    });
-
-    return () => {
-      clearInterval(newsInterval);
-      clearInterval(tripsInterval);
-      appStateSub.remove();
-    };
-  }, [currentUser, fetchTrips, fetchPaymentSettings, fetchGlobalNewsAndNotify]);
+  return () => {
+    clearInterval(tripsInterval);
+    appStateSub.remove();
+  };
+}, [currentUser, fetchTrips, fetchPaymentSettings]);
 
   const logout = useCallback(async () => {
     setCurrentUser(null);
@@ -3000,14 +2992,15 @@ export default function App() {
         body: JSON.stringify(payload),
       });
 
-      if (res?.success && res?.user) {
-        const sessionUser = { ...res.user, phone: res.user.phone || cleanPhone };
-        setCurrentUser(sessionUser);
-        (globalThis as any).__ACTIVE_USER__ = sessionUser;
-        await AsyncStorage.setItem('@felege_user', JSON.stringify(sessionUser));
-        setPasswordInput('');
-        setConfirmPasswordInput('');
-      } else {
+     if (res?.success && res?.user) {
+  const sessionUser = { ...res.user, phone: res.user.phone || cleanPhone };
+  setCurrentUser(sessionUser);
+  (globalThis as any).__ACTIVE_USER__ = sessionUser;
+  await AsyncStorage.setItem('@felege_user', JSON.stringify(sessionUser));
+  setPasswordInput('');
+  setConfirmPasswordInput('');
+  void fetchGlobalNewsAndNotify();
+}else {
         Alert.alert('Authentication Failed', res?.message || 'Unable to authenticate.');
       }
     } catch (err: any) {
