@@ -347,24 +347,48 @@ function getApiBaseUrls(): string[] {
 
   return Array.from(new Set(candidates.map((u) => u.replace(/\/+$/, ''))));
 }
-
 async function fetchJsonWithFallback(path: string, init?: RequestInit): Promise<any> {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const triedUrls: string[] = [];
   let lastError: any = new Error('Unable to reach backend server.');
 
   for (const baseUrl of getApiBaseUrls()) {
+    const fullUrl = `${baseUrl}${cleanPath}`;
+    triedUrls.push(fullUrl);
     try {
-      const res = await fetch(`${baseUrl}${cleanPath}`, init);
-      if (res.ok) {
-        return await res.json();
+      const res = await fetch(fullUrl, init);
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
       }
-      lastError = new Error(`Request failed with status ${res.status}`);
-    } catch (err) {
-      lastError = err;
+
+      if (res.ok) {
+        return data ?? {};
+      }
+
+      if (data && typeof data === 'object' && 'success' in data) {
+        return {
+          ...data,
+          message: `${data.message || `HTTP ${res.status}`} [${fullUrl}]`,
+        };
+      }
+
+      const snippet = rawText ? rawText.replace(/\s+/g, ' ').slice(0, 140) : 'Empty response';
+      lastError = new Error(
+        `HTTP ${res.status} (${res.statusText || 'Error'}) from ${fullUrl}: ${
+          data?.message || snippet
+        }`
+      );
+    } catch (err: any) {
+      const detail = err?.message || String(err);
+      lastError = new Error(`Network/Fetch error at ${fullUrl}: ${detail}`);
     }
   }
 
-  throw lastError;
+  throw new Error(`${lastError?.message || 'Unable to reach backend server.'} | Tried: ${triedUrls.join(' -> ')}`);
 }
 
 function formatLocalWithSeconds(date = new Date()): string {
@@ -633,47 +657,46 @@ export default function App() {
     }
   }, []);
 
-  const handleAdminLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    const cleanEmail = loginEmail.trim();
-    if (!cleanEmail || !loginPassword) {
-      setAuthError('Please enter both email and password.');
-      return;
-    }
+const handleAdminLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setAuthError(null);
+  const cleanEmail = loginEmail.trim();
+  if (!cleanEmail || !loginPassword) {
+    setAuthError('Please enter both email and password.');
+    return;
+  }
 
-    setAuthLoading(true);
-    try {
-      const res = await fetchJsonWithFallback('/api/v1/admin/auth/admin-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, password: loginPassword }),
-      });
+  setAuthLoading(true);
+  try {
+    const res = await fetchJsonWithFallback('/api/v1/admin/auth/admin-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, password: loginPassword }),
+    });
 
-      if (res?.success) {
-        const nextUser = {
-          ...(res.user || {}),
-          email: res.user?.email || cleanEmail,
-        };
-        setAdminUser(nextUser);
-        setEditEmail(nextUser.email || '');
-        if (res.token) {
-          setAdminToken(res.token);
-          localStorage.setItem(ADMIN_TOKEN_KEY, res.token);
-        }
-        localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(nextUser));
-        setLoginPassword('');
-        setActiveTab('dashboard');
-      } else {
-        setAuthError(res?.message || 'Invalid email or password.');
+    if (res?.success) {
+      const nextUser = {
+        ...(res.user || {}),
+        email: res.user?.email || cleanEmail,
+      };
+      setAdminUser(nextUser);
+      setEditEmail(nextUser.email || '');
+      if (res.token) {
+        setAdminToken(res.token);
+        localStorage.setItem(ADMIN_TOKEN_KEY, res.token);
       }
-    } catch (err: any) {
-      setAuthError(err?.message || 'Unable to reach server.');
-    } finally {
-      setAuthLoading(false);
+      localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(nextUser));
+      setLoginPassword('');
+      setActiveTab('dashboard');
+    } else {
+      setAuthError(res?.message || 'Invalid email or password.');
     }
-  };
-
+  } catch (err: any) {
+    setAuthError(err?.message || 'Unable to reach server.');
+  } finally {
+    setAuthLoading(false);
+  }
+};
   const handleAdminLogout = useCallback(() => {
     setAdminUser(null);
     setAdminToken(null);
