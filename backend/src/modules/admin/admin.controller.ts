@@ -348,8 +348,7 @@ export class AdminController implements OnModuleInit {
       this.logger.warn(`Seat unique index skipped: ${e?.message ?? e}`);
     }
   }
-
-  private async ensureAuthTables() {
+private async ensureAuthTables() {
     let client: PoolClient | undefined;
     try {
       client = await this.connectWithRetry();
@@ -362,6 +361,18 @@ export class AdminController implements OnModuleInit {
           password VARCHAR(255) NOT NULL,
           created_at TIMESTAMP DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS admin_accounts (
+          id SERIAL PRIMARY KEY,
+          email VARCHAR(200) UNIQUE NOT NULL,
+          password VARCHAR(255) NOT NULL,
+          name VARCHAR(150) DEFAULT 'Executive Admin',
+          updated_at TIMESTAMP DEFAULT NOW()
+        );
+
+        INSERT INTO admin_accounts (email, password, name)
+        VALUES ('admin@felegegion.com', 'Admin@1234', 'Executive Admin')
+        ON CONFLICT (email) DO NOTHING;
       `);
     } catch (err: any) {
       this.logger.warn(`Auth table migration note: ${err?.message ?? err}`);
@@ -369,7 +380,98 @@ export class AdminController implements OnModuleInit {
       client?.release();
     }
   }
+@Post('auth/admin-login')
+  async adminLogin(@Body() body: any) {
+    await this.ensureAuthTables();
+    let client: PoolClient | undefined;
+    try {
+      client = await this.connectWithRetry();
+      const email = String(body?.email || '').trim().toLowerCase();
+      const password = String(body?.password || '');
 
+      if (!email || !password) {
+        return { success: false, message: 'Email and password are required.' };
+      }
+
+      const res = await client.query(
+        `SELECT id, email, name FROM admin_accounts WHERE LOWER(email) = $1 AND password = $2 LIMIT 1`,
+        [email, password]
+      );
+
+      if (res.rows.length === 0) {
+        return { success: false, message: 'Invalid admin email or password.' };
+      }
+
+      const admin = res.rows[0];
+      return {
+        success: true,
+        message: 'Admin login successful.',
+        user: { id: admin.id, email: admin.email, name: admin.name },
+        token: `admin-session-${admin.id}`,
+      };
+    } catch (err: any) {
+      return { success: false, message: err.message };
+    } finally {
+      client?.release();
+    }
+  }
+  @Post('auth/update-credentials')
+  async updateAdminCredentials(@Body() body: any) {
+    await this.ensureAuthTables();
+    let client: PoolClient | undefined;
+    try {
+      client = await this.connectWithRetry();
+      const currentEmail = String(body?.currentEmail || '').trim().toLowerCase();
+      const nextEmail = String(body?.email || '').trim().toLowerCase();
+      const currentPassword = String(body?.currentPassword || '');
+      const nextPassword = String(body?.newPassword || '');
+
+      if (!currentEmail || !nextEmail || !currentPassword) {
+        return {
+          success: false,
+          message: 'Current email, new email, and current password are required.',
+        };
+      }
+
+      const existing = await client.query(
+        `SELECT id, email, password, name FROM admin_accounts WHERE LOWER(email) = $1 AND password = $2 LIMIT 1`,
+        [currentEmail, currentPassword]
+      );
+
+      if (existing.rows.length === 0) {
+        return { success: false, message: 'Current password or account email is incorrect.' };
+      }
+
+      const adminId = existing.rows[0].id;
+      const finalPassword = nextPassword ? nextPassword : existing.rows[0].password;
+
+      const conflict = await client.query(
+        `SELECT id FROM admin_accounts WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1`,
+        [nextEmail, adminId]
+      );
+      if (conflict.rows.length > 0) {
+        return { success: false, message: 'That email address is already in use.' };
+      }
+
+      const updated = await client.query(
+        `UPDATE admin_accounts
+         SET email = $1, password = $2, updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, email, name`,
+        [nextEmail, finalPassword, adminId]
+      );
+
+      return {
+        success: true,
+        message: 'Admin login credentials updated.',
+        user: updated.rows[0],
+      };
+    } catch (err: any) {
+      return { success: false, message: err.message };
+    } finally {
+      client?.release();
+    }
+  }
   // --- AUTHENTICATION ENDPOINTS ---
   @Post('auth/signup')
   async signupUser(@Body() body: any) {
