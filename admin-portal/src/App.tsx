@@ -20,28 +20,97 @@ import {
   BellRing,
   FileText,
   Wallet,
+  Lock,
+  LogOut,
+  KeyRound,
+  Sun,
+  Moon,
+  Mail,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Sparkles,
 } from 'lucide-react';
 
-const C = {
-  cream: '#F5EEE2',
-  beige: '#EDE5D5',
-  card: '#FBF7EE',
-  ink: '#1E2421',
-  muted: '#55605B',
-  placeholder: '#7C847F',
-  hairline: '#DDD5C5',
-  gold: '#C9A227',
-  goldDark: '#B28F1C',
-  goldDeep: '#7A5C0E',
-  goldSoft: '#F1E4B8',
-  danger: '#B3261E',
-  dangerSoft: '#FBE9E7',
-  successSoft: '#E7F3EC',
-  successDeep: '#1E5E3A',
-  white: '#FFFFFF',
-};
+// --- DESIGN TOKENS -----------------------------------------------------------
+// Two colour flows share one set of CSS variables: Ivory (light) and Noir (dark).
+// Every `C.xxx` below resolves to var(--fg-xxx), so all inline styles follow the theme.
+const THEMES = {
+  ivory: {
+    cream: '#F6F0E4',
+    beige: '#ECE3D0',
+    card: '#FFFCF5',
+    ink: '#1B1812',
+    muted: '#5E5849',
+    placeholder: '#8E8672',
+    hairline: '#E2D8C3',
+    gold: '#C9A227',
+    goldDark: '#A9861B',
+    goldDeep: '#7A5C0E',
+    goldSoft: '#F3E8C4',
+    onGold: '#1B1405',
+    danger: '#B3261E',
+    dangerSoft: '#FBE9E7',
+    successSoft: '#E7F3EC',
+    successDeep: '#1E5E3A',
+    inputBg: '#FFFFFF',
+    shadow: '0 12px 32px rgba(27, 24, 18, 0.08)',
+    sideBg: '#15120D',
+    sideText: '#F6F0E4',
+    sideMuted: '#A59D89',
+    sideLine: '#2A251A',
+    sideActive: 'rgba(212, 175, 55, 0.14)',
+  },
+  noir: {
+    cream: '#0C0B09',
+    beige: '#1D1A13',
+    card: '#15130F',
+    ink: '#F3ECDD',
+    muted: '#A59D89',
+    placeholder: '#7B7465',
+    hairline: '#2D2819',
+    gold: '#D4AF37',
+    goldDark: '#B8962E',
+    goldDeep: '#E2C25A',
+    goldSoft: '#2E2710',
+    onGold: '#16120A',
+    danger: '#FF8A80',
+    dangerSoft: '#2B1512',
+    successSoft: '#12261A',
+    successDeep: '#6FD39A',
+    inputBg: '#1D1A13',
+    shadow: '0 14px 40px rgba(0, 0, 0, 0.6)',
+    sideBg: '#000000',
+    sideText: '#F3ECDD',
+    sideMuted: '#8D8570',
+    sideLine: '#1F1B11',
+    sideActive: 'rgba(212, 175, 55, 0.16)',
+  },
+} as const;
 
-const FONT_SERIF = 'Georgia, "Times New Roman", serif';
+type ThemeMode = keyof typeof THEMES;
+const THEME_KEY = 'fg-admin-theme';
+
+const C = Object.fromEntries(
+  Object.keys(THEMES.ivory).map((k) => [k, `var(--fg-${k})`])
+) as Record<keyof (typeof THEMES)['ivory'], string>;
+
+const themeCss = (Object.keys(THEMES) as ThemeMode[])
+  .map(
+    (m) =>
+      `.fg-root[data-theme='${m}']{color-scheme:${m === 'noir' ? 'dark' : 'light'};${Object.entries(
+        THEMES[m]
+      )
+        .map(([k, v]) => `--fg-${k}:${v};`)
+        .join('')}}`
+  )
+  .join('\n');
+
+const FONT_SERIF = '"Fraunces", Georgia, "Times New Roman", serif';
+const FONT_SANS = 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+const ADMIN_USER_KEY = '@felege_admin_user';
+const ADMIN_TOKEN_KEY = '@felege_admin_token';
 
 const t = {
   en: {
@@ -59,6 +128,20 @@ const t = {
     broadcast: 'Broadcast & Alerts',
     finance: 'Finance & Ledger',
     cms: 'App Content (CMS)',
+    account: 'Admin Account',
+    logout: 'Log Out',
+    loginTitle: 'Admin Sign In',
+    loginSub: 'Sign in with your administrator email and password.',
+    emailLabel: 'Admin Email',
+    passwordLabel: 'Password',
+    signInBtn: 'Sign In to Admin Suite',
+    accountHeader: 'Update Login Email & Password',
+    accountSub: 'Change the email or password used to access the Felege Gion admin portal.',
+    newEmailLabel: 'New Login Email',
+    currentPasswordLabel: 'Current Password',
+    newPasswordLabel: 'New Password (Optional)',
+    confirmNewPasswordLabel: 'Confirm New Password',
+    saveCredentialsBtn: 'Save Email & Password',
     totalTrips: 'Total Trips',
     activeFleet: 'Active Fleet',
     bookings: 'Bookings',
@@ -123,6 +206,21 @@ const t = {
     paymentAccountsSub:
       'Update recipient names, TeleBirr numbers, CBE Birr account numbers, and USSD codes shown in the mobile app.',
     savePaymentBtn: 'Save Payment Account',
+    heroEyebrow: 'Executive overview',
+    heroTitle: 'Command your fleet with refined clarity.',
+    heroSub: 'Live trips, revenue and operations across the Felege Gion network, in one calm view.',
+    themeIvory: 'Ivory',
+    themeNoir: 'Noir',
+    loginHeroTitle: 'Run every journey with quiet confidence.',
+    loginHeroSub: 'The Felege Gion executive suite for trips, fleet, payments and passengers.',
+    featLive: 'Live operations',
+    featSecure: 'Secure access',
+    navHome: 'Home',
+    navTrips: 'Trips',
+    navFleet: 'Fleet',
+    navFinance: 'Finance',
+    more: 'More',
+    signedInAs: 'Signed in as',
   },
   am: {
     brand: 'ፈለገ ጊዮን',
@@ -139,6 +237,20 @@ const t = {
     broadcast: 'ማስታወቂያ እና መልዕክቶች',
     finance: 'ፋይናንስ',
     cms: 'የመተግበሪያ መረጃዎች (CMS)',
+    account: 'የአስተዳዳሪ መለያ',
+    logout: 'ውጣ',
+    loginTitle: 'የአስተዳዳሪ መግቢያ',
+    loginSub: 'በአስተዳዳሪ ኢሜይል እና ሚስጥር ቁጥር ይግቡ።',
+    emailLabel: 'የአስተዳዳሪ ኢሜይል',
+    passwordLabel: 'ሚስጥር ቁጥር',
+    signInBtn: 'ወደ አስተዳደር ማዕከል ግባ',
+    accountHeader: 'የመግቢያ ኢሜይል እና ሚስጥር ቁጥር ያሻሽሉ',
+    accountSub: 'የአስተዳደር ፖርታል መግቢያ ኢሜይል ወይም ሚስጥር ቁጥር ይቀይሩ።',
+    newEmailLabel: 'አዲስ የመግቢያ ኢሜይል',
+    currentPasswordLabel: 'የአሁኑ ሚስጥር ቁጥር',
+    newPasswordLabel: 'አዲስ ሚስጥር ቁጥር (አማራጭ)',
+    confirmNewPasswordLabel: 'አዲሱን ሚስጥር ቁጥር ያረጋግጡ',
+    saveCredentialsBtn: 'ኢሜይል እና ሚስጥር ቁጥር መዝግብ',
     totalTrips: 'አጠቃላይ ጉዞዎች',
     activeFleet: 'ንቁ አውቶቡሶች',
     bookings: 'ቦታ ማስያዣዎች',
@@ -200,6 +312,21 @@ const t = {
     paymentAccountsHeader: 'የቴሌብር እና የኢትዮጵያ ንግድ ባንክ ክፍያ አካውንቶች',
     paymentAccountsSub: 'በሞባይል መተግበሪያ የሚታዩ የክፍያ ስም፣ ስልክ/አካውንት ቁጥር እና USSD ያስተካክሉ።',
     savePaymentBtn: 'የክፍያ አካውንት መዝግብ',
+    heroEyebrow: 'አጠቃላይ እይታ',
+    heroTitle: 'አውቶቡሶችዎን በግልጽነት እና በቅንጦት ይምሩ።',
+    heroSub: 'የፈለገ ጊዮን ጉዞዎች፣ ገቢ እና ክዋኔዎች በአንድ እይታ።',
+    themeIvory: 'ነጭ',
+    themeNoir: 'ጥቁር',
+    loginHeroTitle: 'እያንዳንዱን ጉዞ በልበ ሙሉነት ይምሩ።',
+    loginHeroSub: 'ለጉዞዎች፣ አውቶቡሶች፣ ክፍያዎች እና ተሳፋሪዎች የፈለገ ጊዮን የአስተዳደር ማዕከል።',
+    featLive: 'ቀጥታ ክዋኔ',
+    featSecure: 'ደህንነቱ የተጠበቀ መግቢያ',
+    navHome: 'ዋና',
+    navTrips: 'ጉዞዎች',
+    navFleet: 'አውቶቡስ',
+    navFinance: 'ገንዘብ',
+    more: 'ተጨማሪ',
+    signedInAs: 'የገቡት በ',
   },
 };
 
@@ -212,6 +339,7 @@ function getApiBaseUrls(): string[] {
 
   const candidates = [
     envUrl,
+    'https://felege-gion.onrender.com',
     hostUrl,
     'http://localhost:3000',
     'http://127.0.0.1:3000',
@@ -266,11 +394,11 @@ function formatDateTimeWithSeconds(value: any): string {
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
-  backgroundColor: C.white,
+  backgroundColor: C.inputBg,
   border: `1px solid ${C.hairline}`,
-  borderRadius: 10,
-  padding: '11px 14px',
-  fontSize: 13,
+  borderRadius: 14,
+  padding: '14px 16px',
+  fontSize: 14,
   color: C.ink,
   outline: 'none',
   boxSizing: 'border-box',
@@ -278,9 +406,9 @@ const inputStyle: React.CSSProperties = {
 
 const labelStyle: React.CSSProperties = {
   display: 'block',
-  fontSize: 11,
+  fontSize: 10.5,
   fontWeight: 700,
-  letterSpacing: '0.06em',
+  letterSpacing: '0.14em',
   textTransform: 'uppercase',
   color: C.muted,
   marginBottom: 8,
@@ -289,33 +417,123 @@ const labelStyle: React.CSSProperties = {
 const cardStyle: React.CSSProperties = {
   backgroundColor: C.card,
   border: `1px solid ${C.hairline}`,
-  borderRadius: 16,
-  padding: 24,
-  boxShadow: '0 2px 10px rgba(30, 36, 33, 0.04)',
+  borderRadius: 24,
+  padding: 28,
+  boxShadow: C.shadow,
 };
 
 const innerPanelStyle: React.CSSProperties = {
   backgroundColor: C.beige,
   border: `1px solid ${C.hairline}`,
-  borderRadius: 12,
-  padding: 16,
+  borderRadius: 16,
+  padding: 18,
 };
 
 const goldBtnStyle: React.CSSProperties = {
   width: '100%',
-  backgroundColor: C.gold,
-  color: C.ink,
-  fontWeight: 700,
-  fontSize: 13,
-  padding: '13px 18px',
-  borderRadius: 10,
-  border: `1px solid ${C.goldDark}`,
+  background: `linear-gradient(135deg, ${C.gold}, ${C.goldDark})`,
+  color: C.onGold,
+  fontWeight: 800,
+  fontSize: 14,
+  letterSpacing: '0.02em',
+  padding: '16px 20px',
+  borderRadius: 14,
+  border: 'none',
   cursor: 'pointer',
+  boxShadow: '0 10px 24px rgba(201, 162, 39, 0.28)',
 };
+
+// Brand mark: the Felege Gion coach with the livery ribbon and "river" lines (matches the app icon)
+function BrandMark({ width = 120 }: { width?: number }) {
+  // unique ids: gradients inside a display:none SVG would otherwise break every other instance
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const gold = `fgGold${uid}`;
+  const red = `fgRed${uid}`;
+  return (
+    <svg
+      viewBox="190 410 680 380"
+      width={width}
+      height={(width * 380) / 680}
+      role="img"
+      aria-label="Felege Gion"
+      style={{ display: 'block' }}
+    >
+      <defs>
+        <linearGradient id={gold} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#F0D878" />
+          <stop offset=".5" stopColor="#D4AF37" />
+          <stop offset="1" stopColor="#A9861B" />
+        </linearGradient>
+        <linearGradient id={red} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#E0483A" />
+          <stop offset="1" stopColor="#A81F1A" />
+        </linearGradient>
+      </defs>
+      <path d="M206 706 C306 668 410 668 512 706 S718 744 818 706" fill="none" stroke={`url(#${gold})`} strokeWidth="16" strokeLinecap="round" />
+      <path d="M262 748 C348 716 430 716 512 748 S676 780 762 748" fill="none" stroke={`url(#${red})`} strokeWidth="11" strokeLinecap="round" />
+      <path d="M200 618 L200 478 Q200 428 250 428 L716 428 Q760 428 788 456 L842 512 Q854 526 854 544 L854 618 Q854 630 842 630 L212 630 Q200 630 200 618 Z" fill={`url(#${gold})`} />
+      <path d="M238 458 H728 Q748 458 762 472 L806 520 H238 Z" fill="#14110B" />
+      <g fill="#D4AF37">
+        <rect x="322" y="458" width="10" height="62" />
+        <rect x="408" y="458" width="10" height="62" />
+        <rect x="494" y="458" width="10" height="62" />
+        <rect x="580" y="458" width="10" height="62" />
+        <rect x="666" y="458" width="10" height="62" />
+      </g>
+      <path d="M520 630 Q620 556 854 548 L854 582 Q730 592 660 630 Z" fill={`url(#${red})`} />
+      <path d="M468 630 Q578 536 854 522 L854 536 Q618 556 520 630 Z" fill="#F6F0E4" opacity=".92" />
+      <circle cx="338" cy="630" r="62" fill="#14110B" />
+      <circle cx="726" cy="630" r="62" fill="#14110B" />
+      <circle cx="338" cy="630" r="45" fill="#1F1B13" stroke={`url(#${gold})`} strokeWidth="9" />
+      <circle cx="338" cy="630" r="14" fill="#D4AF37" />
+      <circle cx="726" cy="630" r="45" fill="#1F1B13" stroke={`url(#${gold})`} strokeWidth="9" />
+      <circle cx="726" cy="630" r="14" fill="#D4AF37" />
+    </svg>
+  );
+}
 
 export default function App() {
   const [lang, setLang] = useState<'en' | 'am'>('en');
   const dict = t[lang];
+
+  // Colour flow (Ivory / Noir), remembered in this browser
+  const [mode, setMode] = useState<ThemeMode>(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'noir' ? 'noir' : 'ivory';
+    } catch {
+      return 'ivory';
+    }
+  });
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const toggleTheme = () => {
+    setMode((prev) => {
+      const next: ThemeMode = prev === 'ivory' ? 'noir' : 'ivory';
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
+  };
+
+  // Admin auth state
+  const [authReady, setAuthReady] = useState(false);
+  const [adminUser, setAdminUser] = useState<{ id?: string | number; email?: string; name?: string } | null>(
+    null
+  );
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Edit login email & password state
+  const [editEmail, setEditEmail] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingCredentials, setSavingCredentials] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -396,6 +614,137 @@ export default function App() {
     null
   );
 
+  useEffect(() => {
+    try {
+      const savedUser = localStorage.getItem(ADMIN_USER_KEY);
+      const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+      if (savedUser) {
+        const parsed = JSON.parse(savedUser);
+        setAdminUser(parsed);
+        setEditEmail(parsed?.email || '');
+      }
+      if (savedToken) {
+        setAdminToken(savedToken);
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setAuthReady(true);
+    }
+  }, []);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    const cleanEmail = loginEmail.trim();
+    if (!cleanEmail || !loginPassword) {
+      setAuthError('Please enter both email and password.');
+      return;
+    }
+
+    setAuthLoading(true);
+    try {
+      const res = await fetchJsonWithFallback('/api/v1/admin/auth/admin-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, password: loginPassword }),
+      });
+
+      if (res?.success) {
+        const nextUser = {
+          ...(res.user || {}),
+          email: res.user?.email || cleanEmail,
+        };
+        setAdminUser(nextUser);
+        setEditEmail(nextUser.email || '');
+        if (res.token) {
+          setAdminToken(res.token);
+          localStorage.setItem(ADMIN_TOKEN_KEY, res.token);
+        }
+        localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(nextUser));
+        setLoginPassword('');
+        setActiveTab('dashboard');
+      } else {
+        setAuthError(res?.message || 'Invalid email or password.');
+      }
+    } catch (err: any) {
+      setAuthError(err?.message || 'Unable to reach server.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleAdminLogout = useCallback(() => {
+    setAdminUser(null);
+    setAdminToken(null);
+    setLoginPassword('');
+    setAuthError(null);
+    setStatusMsg(null);
+    setMobileMenuOpen(false);
+    localStorage.removeItem(ADMIN_USER_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  }, []);
+
+  const handleUpdateCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusMsg(null);
+
+    const nextEmail = editEmail.trim();
+    if (!nextEmail) {
+      setStatusMsg({ type: 'error', text: 'Email address is required.' });
+      return;
+    }
+    if (!currentPassword) {
+      setStatusMsg({ type: 'error', text: 'Current password is required.' });
+      return;
+    }
+    if (newPassword && newPassword !== confirmNewPassword) {
+      setStatusMsg({ type: 'error', text: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setSavingCredentials(true);
+    try {
+      const res = await fetchJsonWithFallback('/api/v1/admin/auth/update-credentials', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+        },
+        body: JSON.stringify({
+          currentEmail: adminUser?.email || nextEmail,
+          email: nextEmail,
+          currentPassword,
+          newPassword: newPassword || undefined,
+        }),
+      });
+
+      if (res?.success) {
+        const updatedUser = {
+          ...(adminUser || {}),
+          ...(res.user || {}),
+          email: res.user?.email || nextEmail,
+        };
+        setAdminUser(updatedUser);
+        setEditEmail(updatedUser.email || '');
+        localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(updatedUser));
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setStatusMsg({
+          type: 'success',
+          text: 'Admin login email and/or password updated successfully.',
+        });
+      } else {
+        setStatusMsg({ type: 'error', text: res?.message || 'Could not update credentials.' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err?.message || 'Request failed.' });
+    } finally {
+      setSavingCredentials(false);
+    }
+  };
+
   const syncPaymentFormFromList = useCallback((list: any[], provider: 'CBE_BIRR' | 'TELEBIRR') => {
     const found = list.find((item) => String(item?.provider || '').toUpperCase() === provider);
     if (found) {
@@ -410,6 +759,7 @@ export default function App() {
   }, []);
 
   const fetchData = useCallback(async () => {
+    if (!adminUser) return;
     try {
       const [dashRes, tripsRes, busesRes, routesRes, citiesRes, stationsRes, broadcastRes, payRes] =
         await Promise.all([
@@ -472,7 +822,7 @@ export default function App() {
     } catch (err) {
       console.error('Failed to fetch data:', err);
     }
-  }, []);
+  }, [adminUser]);
 
   useEffect(() => {
     void fetchData();
@@ -483,14 +833,14 @@ export default function App() {
   }, [paymentSettingsList, payProvider, syncPaymentFormFromList]);
 
   useEffect(() => {
-    if (activeTab === 'cms') {
+    if (adminUser && activeTab === 'cms') {
       fetchJsonWithFallback(`/api/v1/admin/${cmsPage}`)
         .then((data) => {
           setCmsContent(data?.content || data?.message || '');
         })
         .catch(() => setCmsContent(''));
     }
-  }, [activeTab, cmsPage]);
+  }, [adminUser, activeTab, cmsPage]);
 
   const handleAction = async (
     endpoint: string,
@@ -502,7 +852,10 @@ export default function App() {
     try {
       const res = await fetchJsonWithFallback(`/api/v1/admin/${endpoint}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+        },
         body: JSON.stringify(body),
       });
 
@@ -553,81 +906,406 @@ export default function App() {
     { id: 'broadcast', label: dict.broadcast, icon: BellRing },
     { id: 'cms', label: dict.cms, icon: FileText },
     { id: 'finance', label: dict.finance, icon: DollarSign },
+    { id: 'account', label: dict.account, icon: KeyRound },
   ];
 
-  const renderLangToggle = (compact = false) => (
-    <div
+  const renderLangToggle = (compact = false, onDark = false) => {
+    const btn = (code: 'en' | 'am'): React.CSSProperties => ({
+      padding: compact ? '5px 10px' : '5px 12px',
+      borderRadius: 999,
+      fontSize: compact ? 11 : 12,
+      fontWeight: 800,
+      letterSpacing: '0.04em',
+      border: 'none',
+      cursor: 'pointer',
+      backgroundColor: lang === code ? C.gold : 'transparent',
+      color: lang === code ? C.onGold : onDark ? C.sideMuted : C.muted,
+    });
+    return (
+      <div
+        style={{
+          display: 'flex',
+          backgroundColor: onDark ? 'rgba(255,255,255,0.07)' : C.beige,
+          padding: 3,
+          borderRadius: 999,
+          border: `1px solid ${onDark ? C.sideLine : C.hairline}`,
+        }}
+      >
+        <button type="button" onClick={() => setLang('en')} style={btn('en')} aria-pressed={lang === 'en'}>
+          EN
+        </button>
+        <button type="button" onClick={() => setLang('am')} style={btn('am')} aria-pressed={lang === 'am'}>
+          አማ
+        </button>
+      </div>
+    );
+  };
+
+  const renderThemeToggle = (onDark = false, compact = false) => (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      title={mode === 'noir' ? dict.themeIvory : dict.themeNoir}
+      aria-label="Toggle colour theme"
       style={{
         display: 'flex',
-        backgroundColor: C.beige,
-        padding: 3,
-        borderRadius: 10,
-        border: `1px solid ${C.hairline}`,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        padding: compact ? 0 : '8px 14px',
+        width: compact ? 40 : undefined,
+        height: compact ? 40 : undefined,
+        borderRadius: 999,
+        fontSize: 11,
+        fontWeight: 800,
+        letterSpacing: '0.08em',
+        textTransform: 'uppercase',
+        cursor: 'pointer',
+        flexShrink: 0,
+        backgroundColor: onDark ? 'rgba(255,255,255,0.07)' : C.beige,
+        color: onDark ? C.sideText : C.ink,
+        border: `1px solid ${onDark ? C.sideLine : C.hairline}`,
       }}
     >
-      <button
-        type="button"
-        onClick={() => setLang('en')}
+      {mode === 'noir' ? (
+        <Sun size={15} color={onDark ? '#E2C25A' : C.goldDeep} strokeWidth={1.8} />
+      ) : (
+        <Moon size={15} color={onDark ? '#E2C25A' : C.goldDeep} strokeWidth={1.8} />
+      )}
+      {!compact && (mode === 'noir' ? dict.themeNoir : dict.themeIvory)}
+    </button>
+  );
+
+  const statHead = (Icon: any, label: string) => (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <p style={{ ...labelStyle, margin: 0 }}>{label}</p>
+      <span
         style={{
-          padding: compact ? '3px 8px' : '4px 10px',
-          borderRadius: 7,
-          fontSize: compact ? 10 : 12,
-          fontWeight: 700,
-          border: 'none',
-          cursor: 'pointer',
-          backgroundColor: lang === 'en' ? C.gold : 'transparent',
-          color: lang === 'en' ? C.ink : C.muted,
+          width: 38,
+          height: 38,
+          borderRadius: 13,
+          backgroundColor: C.goldSoft,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
         }}
       >
-        EN
-      </button>
-      <button
-        type="button"
-        onClick={() => setLang('am')}
-        style={{
-          padding: compact ? '3px 8px' : '4px 10px',
-          borderRadius: 7,
-          fontSize: compact ? 10 : 12,
-          fontWeight: 700,
-          border: 'none',
-          cursor: 'pointer',
-          backgroundColor: lang === 'am' ? C.gold : 'transparent',
-          color: lang === 'am' ? C.ink : C.muted,
-        }}
-      >
-        አማ
-      </button>
+        <Icon size={18} color={C.goldDeep} strokeWidth={1.75} />
+      </span>
     </div>
   );
 
-  return (
-    <div
-      style={{
-        minHeight: '100vh',
-        backgroundColor: C.cream,
-        color: C.ink,
-        display: 'flex',
-        flexDirection: 'column',
-        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      }}
-    >
-      <style>{`
+  // Shared dark navigation panel (desktop sidebar + mobile drawer)
+  const renderNavPanel = (isDrawer: boolean) => (
+    <>
+      <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
+        <div
+          style={{
+            padding: '26px 22px 22px',
+            borderBottom: `1px solid ${C.sideLine}`,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+          }}
+        >
+          <div
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 17,
+              background: 'radial-gradient(circle at 30% 20%, #2E2511, #0E0C08)',
+              border: `1px solid ${C.gold}`,
+              boxShadow: '0 10px 24px rgba(201, 162, 39, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <BrandMark width={36} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1
+              style={{
+                margin: 0,
+                fontFamily: FONT_SERIF,
+                fontSize: 18,
+                fontWeight: 700,
+                letterSpacing: '0.06em',
+                color: C.sideText,
+              }}
+            >
+              {dict.brand}
+            </h1>
+            <p
+              style={{
+                margin: '4px 0 0',
+                fontSize: 10,
+                letterSpacing: '0.18em',
+                textTransform: 'uppercase',
+                color: C.sideMuted,
+              }}
+            >
+              {dict.subtitle}
+            </p>
+          </div>
+          {isDrawer && (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close menu"
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                backgroundColor: 'rgba(255,255,255,0.07)',
+                border: `1px solid ${C.sideLine}`,
+                color: C.sideText,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
+
+        <div
+          style={{
+            padding: '14px 22px',
+            borderBottom: `1px solid ${C.sideLine}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 12,
+              color: C.sideMuted,
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <Languages size={14} color="#E2C25A" /> ቋንቋ / Lang
+          </span>
+          {renderLangToggle(false, true)}
+        </div>
+
+        <nav style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {navItems.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                type="button"
+                key={tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (isDrawer) setMobileMenuOpen(false);
+                }}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  padding: '11px 16px',
+                  borderRadius: 14,
+                  fontSize: 13,
+                  fontWeight: isActive ? 700 : 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  backgroundColor: isActive ? C.sideActive : 'transparent',
+                  color: isActive ? '#E9CB63' : C.sideMuted,
+                  border: '1px solid transparent',
+                }}
+              >
+                {isActive && (
+                  <span
+                    aria-hidden
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 10,
+                      bottom: 10,
+                      width: 3,
+                      borderRadius: 3,
+                      backgroundColor: C.gold,
+                    }}
+                  />
+                )}
+                <Icon size={16} color={isActive ? '#E9CB63' : C.sideMuted} strokeWidth={1.75} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div
+        style={{
+          padding: '16px 22px',
+          paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+          borderTop: `1px solid ${C.sideLine}`,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+          fontSize: 12,
+          color: C.sideMuted,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 999,
+                backgroundColor: '#4FBF85',
+                boxShadow: '0 0 0 4px rgba(79, 191, 133, 0.18)',
+                display: 'inline-block',
+              }}
+            />
+            {dict.neonSync}
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {renderThemeToggle(true, true)}
+            <button
+              type="button"
+              onClick={() => void fetchData()}
+              title={dict.refreshTitle}
+              aria-label={dict.refreshTitle}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 999,
+                backgroundColor: 'rgba(255,255,255,0.07)',
+                border: `1px solid ${C.sideLine}`,
+                color: C.sideText,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
+        </div>
+
+        {adminUser?.email && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 12,
+              backgroundColor: 'rgba(255,255,255,0.05)',
+              border: `1px solid ${C.sideLine}`,
+              minWidth: 0,
+            }}
+          >
+            <p
+              style={{
+                margin: 0,
+                fontSize: 9.5,
+                letterSpacing: '0.16em',
+                textTransform: 'uppercase',
+                color: C.sideMuted,
+              }}
+            >
+              {dict.signedInAs}
+            </p>
+            <p
+              style={{
+                margin: '3px 0 0',
+                fontSize: 12,
+                fontWeight: 600,
+                color: C.sideText,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {adminUser.email}
+            </p>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleAdminLogout}
+          style={{
+            width: '100%',
+            padding: '12px',
+            borderRadius: 12,
+            backgroundColor: 'rgba(255,138,128,0.10)',
+            border: '1px solid rgba(255,138,128,0.35)',
+            color: '#FF8A80',
+            fontWeight: 700,
+            fontSize: 12,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }}
+        >
+          <LogOut size={14} /> {dict.logout}
+        </button>
+      </div>
+    </>
+  );
+
+  const styleTag = (
+    <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap');
+        ${themeCss}
+
+        .fg-root { -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+        .fg-root ::selection { background: var(--fg-gold); color: var(--fg-onGold); }
+        .fg-root ::placeholder { color: var(--fg-placeholder); }
+        .fg-root input, .fg-root select, .fg-root textarea, .fg-root button { font-family: inherit; }
+        .fg-root input:focus, .fg-root select:focus, .fg-root textarea:focus {
+          border-color: var(--fg-gold) !important;
+          box-shadow: 0 0 0 3px var(--fg-goldSoft);
+        }
+        .fg-root button { transition: filter .15s ease, transform .15s ease, background-color .15s ease; }
+        .fg-root button:hover:not(:disabled) { filter: brightness(1.06); }
+        .fg-root button:active:not(:disabled) { transform: translateY(1px) scale(.99); }
+        .fg-root button:disabled { opacity: .65; cursor: progress; }
+        .fg-root button:focus-visible { outline: 2px solid var(--fg-gold); outline-offset: 2px; }
+        .fg-root *::-webkit-scrollbar { width: 10px; height: 10px; }
+        .fg-root *::-webkit-scrollbar-thumb { background: var(--fg-hairline); border-radius: 10px; }
+
+        .fg-fade { animation: fgFade .45s ease both; }
+        @keyframes fgFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes fgSlide { from { transform: translateX(-100%); } to { transform: none; } }
+        @keyframes fgFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) {
+          .fg-fade, .fg-drawer, .fg-drawer-backdrop { animation: none !important; }
+          .fg-root button { transition: none; }
+        }
+
+        /* ---------- app shell ---------- */
         .fg-shell { display: flex; flex: 1; min-height: 100vh; }
         .fg-sidebar {
           display: none;
-          width: 280px;
-          background-color: ${C.card};
-          border-right: 1px solid ${C.hairline};
+          width: 292px;
+          background-color: ${C.sideBg};
+          border-right: 1px solid ${C.sideLine};
           flex-direction: column;
-          justify-content: space-between;
           position: sticky;
           top: 0;
           height: 100vh;
           flex-shrink: 0;
         }
         .fg-mobile-bar {
-          display: flex;
-          flex-direction: column;
           background-color: ${C.card};
           border-bottom: 1px solid ${C.hairline};
           position: sticky;
@@ -635,308 +1313,613 @@ export default function App() {
           z-index: 40;
         }
         .fg-desktop-header { display: none; }
-        .fg-main { flex: 1; max-width: 1280px; width: 100%; margin: 0 auto; padding: 20px; box-sizing: border-box; }
-        .fg-grid-4 { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 16px; }
-        .fg-grid-2 { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 20px; }
+        .fg-main { flex: 1; max-width: 1320px; width: 100%; margin: 0 auto; padding: 18px 16px 120px; box-sizing: border-box; }
+        .fg-grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .fg-grid-2 { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 18px; }
+        .fg-hero-mark { position: absolute; right: 28px; bottom: 18px; opacity: .22; display: none; }
+
+        /* ---------- mobile drawer + bottom nav ---------- */
+        .fg-drawer-wrap { position: fixed; inset: 0; z-index: 80; display: flex; }
+        .fg-drawer-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.6); backdrop-filter: blur(3px); animation: fgFadeIn .2s ease both; }
+        .fg-drawer {
+          position: relative; width: min(88vw, 340px); height: 100%;
+          background: ${C.sideBg}; border-right: 1px solid ${C.sideLine};
+          display: flex; flex-direction: column; animation: fgSlide .28s cubic-bezier(.2,.8,.2,1) both;
+          box-shadow: 24px 0 60px rgba(0,0,0,.45);
+        }
+        .fg-bottom-nav {
+          position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 50;
+          display: flex; justify-content: space-around; gap: 4px; padding: 8px;
+          background: ${C.sideBg}; border: 1px solid ${C.sideLine}; border-radius: 22px;
+          box-shadow: 0 18px 40px rgba(0,0,0,.35);
+        }
+        .fg-bottom-nav button {
+          flex: 1; min-width: 0; min-height: 52px; border: none; background: transparent; cursor: pointer;
+          border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+          color: ${C.sideMuted}; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+        }
+        .fg-bottom-nav button[aria-current='page'] { background: ${C.sideActive}; color: #E9CB63; }
+
+        /* ---------- login ---------- */
+        .fg-login { min-height: 100vh; display: grid; grid-template-columns: 1fr; }
+        .fg-login-brand { display: none; }
+        .fg-login-mobile-hero {
+          position: relative; overflow: hidden; padding: 34px 24px 56px;
+          background: linear-gradient(135deg, #0E0C08 0%, #1E190C 55%, #3A2E10 100%);
+        }
+        .fg-login-panel { display: flex; align-items: center; justify-content: center; padding: 0 20px 40px; }
+        .fg-login-tools { display: none; justify-content: flex-end; gap: 8px; margin-bottom: 6px; }
+        .fg-login-card { width: 100%; max-width: 440px; margin-top: -32px; position: relative; z-index: 2; }
+
+        @media (max-width: 639px) {
+          .fg-main [style*="padding: 28px"] { padding: 20px !important; }
+          .fg-main [style*="border-radius: 24px"] { border-radius: 20px !important; }
+          .fg-grid-4 > div { padding: 16px !important; }
+          .fg-grid-4 > div:nth-child(n+3) { grid-column: span 2; }
+          .fg-hero { padding: 28px 22px !important; border-radius: 24px !important; }
+          .fg-root input, .fg-root select, .fg-root textarea { font-size: 16px !important; }
+        }
         @media (min-width: 640px) {
-          .fg-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .fg-main { padding: 24px 24px 120px; }
+          .fg-grid-4 { gap: 16px; }
+          .fg-hero-mark { display: block; }
         }
         @media (min-width: 768px) {
           .fg-sidebar { display: flex; }
-          .fg-mobile-bar { display: none; }
+          .fg-mobile-bar, .fg-bottom-nav, .fg-drawer-wrap { display: none !important; }
           .fg-desktop-header {
             display: flex;
-            background-color: ${C.card};
+            background-color: ${C.cream};
             border-bottom: 1px solid ${C.hairline};
-            padding: 16px 32px;
+            padding: 22px 40px;
             align-items: center;
             justify-content: space-between;
+            gap: 16px;
             position: sticky;
             top: 0;
             z-index: 30;
           }
-          .fg-main { padding: 32px; }
+          .fg-main { padding: 36px 40px 56px; }
+        }
+        @media (min-width: 960px) {
+          .fg-login { grid-template-columns: 1.1fr 1fr; }
+          .fg-login-brand {
+            display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;
+            padding: 56px 56px 48px;
+            background: radial-gradient(120% 90% at 20% 10%, #3A2E10 0%, #17130B 45%, #0A0906 100%);
+          }
+          .fg-login-mobile-hero { display: none; }
+          .fg-login-panel { padding: 40px; }
+          .fg-login-card { margin-top: 0; }
+          .fg-login-tools { display: flex; }
         }
         @media (min-width: 1024px) {
-          .fg-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-          .fg-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+          .fg-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+          .fg-grid-4 > div:nth-child(n+3) { grid-column: auto; }
+          .fg-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
         }
       `}</style>
+  );
 
-      <div className="fg-shell">
-        {/* Desktop Sidebar */}
-        <aside className="fg-sidebar">
-          <div style={{ overflowY: 'auto' }}>
+  if (!authReady) {
+    return (
+      <div
+        className="fg-root"
+        data-theme={mode}
+        style={{
+          minHeight: '100vh',
+          backgroundColor: C.cream,
+          color: C.muted,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 18,
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: FONT_SANS,
+          fontSize: 13,
+          fontWeight: 600,
+        }}
+      >
+        {styleTag}
+        <BrandMark width={120} />
+        <span style={{ letterSpacing: '0.18em', textTransform: 'uppercase', fontSize: 11 }}>Loading…</span>
+      </div>
+    );
+  }
+
+  if (!adminUser) {
+    return (
+      <div
+        className="fg-root"
+        data-theme={mode}
+        style={{
+          minHeight: '100vh',
+          backgroundColor: C.cream,
+          color: C.ink,
+          fontFamily: FONT_SANS,
+        }}
+      >
+        {styleTag}
+        <div className="fg-login">
+          {/* Brand panel (desktop) */}
+          <section className="fg-login-brand" aria-hidden="false">
             <div
+              aria-hidden
               style={{
-                padding: 22,
-                borderBottom: `1px solid ${C.hairline}`,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
+                position: 'absolute',
+                right: -140,
+                top: -140,
+                width: 560,
+                height: 560,
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(212,175,55,0.30), rgba(212,175,55,0) 65%)',
               }}
-            >
+            />
+            <div
+              aria-hidden
+              style={{
+                position: 'absolute',
+                left: -120,
+                bottom: -180,
+                width: 520,
+                height: 520,
+                borderRadius: '50%',
+                border: '1px solid rgba(212,175,55,0.22)',
+              }}
+            />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 14 }}>
               <div
                 style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 10,
-                  backgroundColor: C.gold,
-                  border: `1px solid ${C.goldDark}`,
+                  width: 54,
+                  height: 54,
+                  borderRadius: 18,
+                  background: 'radial-gradient(circle at 30% 20%, #2E2511, #0E0C08)',
+                  border: '1px solid #D4AF37',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <BrandMark width={38} />
+              </div>
+              <div>
+                <p style={{ margin: 0, fontFamily: FONT_SERIF, fontSize: 20, fontWeight: 700, letterSpacing: '0.08em', color: '#F6F0E4' }}>
+                  {dict.brand}
+                </p>
+                <p style={{ margin: '4px 0 0', fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#A59D89' }}>
+                  {dict.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div style={{ position: 'relative' }}>
+              <div style={{ marginBottom: 28, opacity: 0.95 }}>
+                <BrandMark width={340} />
+              </div>
+              <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, letterSpacing: '0.24em', textTransform: 'uppercase', color: '#E2C25A' }}>
+                {dict.heroEyebrow}
+              </p>
+              <h2 style={{ margin: 0, maxWidth: 520, fontFamily: FONT_SERIF, fontSize: 'clamp(32px, 3.4vw, 48px)', lineHeight: 1.12, fontWeight: 700, color: '#F6F0E4' }}>
+                {dict.loginHeroTitle}
+              </h2>
+              <p style={{ margin: '18px 0 0', maxWidth: 460, fontSize: 15, lineHeight: 1.7, color: 'rgba(246,240,228,0.68)' }}>
+                {dict.loginHeroSub}
+              </p>
+            </div>
+
+            <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              {[dict.featLive, dict.featSecure, 'English · አማርኛ'].map((f) => (
+                <span
+                  key={f}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '9px 14px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: '#F6F0E4',
+                    border: '1px solid rgba(212,175,55,0.35)',
+                    backgroundColor: 'rgba(212,175,55,0.08)',
+                  }}
+                >
+                  <Sparkles size={13} color="#E2C25A" /> {f}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          {/* Mobile hero */}
+          <section className="fg-login-mobile-hero">
+            <div
+              aria-hidden
+              style={{
+                position: 'absolute',
+                right: -80,
+                top: -90,
+                width: 320,
+                height: 320,
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(212,175,55,0.40), rgba(212,175,55,0) 65%)',
+              }}
+            />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 46,
+                    height: 46,
+                    borderRadius: 15,
+                    background: 'radial-gradient(circle at 30% 20%, #2E2511, #0E0C08)',
+                    border: '1px solid #D4AF37',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <BrandMark width={32} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ margin: 0, fontFamily: FONT_SERIF, fontSize: 17, fontWeight: 700, letterSpacing: '0.06em', color: '#F6F0E4' }}>
+                    {dict.brand}
+                  </p>
+                  <p style={{ margin: '3px 0 0', fontSize: 9.5, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#A59D89' }}>
+                    {dict.subtitle}
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {renderThemeToggle(true, true)}
+                {renderLangToggle(true, true)}
+              </div>
+            </div>
+            <h2 style={{ position: 'relative', margin: '28px 0 0', fontFamily: FONT_SERIF, fontSize: 28, lineHeight: 1.15, fontWeight: 700, color: '#F6F0E4', maxWidth: 360 }}>
+              {dict.loginHeroTitle}
+            </h2>
+          </section>
+
+          {/* Form panel */}
+          <section className="fg-login-panel">
+            <div className="fg-login-card">
+              <div
+                style={{
+                  ...cardStyle,
+                  padding: 32,
+                  borderRadius: 28,
+                }}
+              >
+                <div
+                  className="fg-login-tools"
+                >
+                  {renderThemeToggle(false, true)}
+                  {renderLangToggle(true)}
+                </div>
+
+                <p style={{ margin: '0 0 10px', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: C.goldDeep, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Lock size={13} color={C.goldDeep} /> {dict.loginTitle}
+                </p>
+                <h2 style={{ margin: '0 0 8px', fontFamily: FONT_SERIF, fontSize: 30, lineHeight: 1.15, fontWeight: 700, color: C.ink }}>
+                  {dict.signInBtn}
+                </h2>
+                <p style={{ margin: '0 0 26px', fontSize: 13, lineHeight: 1.6, color: C.muted }}>{dict.loginSub}</p>
+
+                {authError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 14,
+                      border: `1px solid ${C.danger}`,
+                      backgroundColor: C.dangerSoft,
+                      color: C.danger,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      marginBottom: 18,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <AlertTriangle size={16} /> {authError}
+                  </div>
+                )}
+
+                <form onSubmit={handleAdminLogin} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <div>
+                    <label style={labelStyle} htmlFor="fg-email">
+                      {dict.emailLabel}
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Mail size={17} color={C.goldDeep} strokeWidth={1.75} style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                      <input
+                        id="fg-email"
+                        type="email"
+                        required
+                        autoComplete="username"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        placeholder="admin@felegegion.com"
+                        style={{ ...inputStyle, paddingLeft: 46, minHeight: 54 }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={labelStyle} htmlFor="fg-password">
+                      {dict.passwordLabel}
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Lock size={17} color={C.goldDeep} strokeWidth={1.75} style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                      <input
+                        id="fg-password"
+                        type={showLoginPw ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="••••••••"
+                        style={{ ...inputStyle, paddingLeft: 46, paddingRight: 50, minHeight: 54 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPw((v) => !v)}
+                        aria-label={showLoginPw ? 'Hide password' : 'Show password'}
+                        style={{
+                          position: 'absolute',
+                          right: 8,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          width: 38,
+                          height: 38,
+                          borderRadius: 10,
+                          border: 'none',
+                          background: 'transparent',
+                          color: C.muted,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {showLoginPw ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    style={{
+                      ...goldBtnStyle,
+                      marginTop: 6,
+                      minHeight: 56,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    {authLoading ? (
+                      '...'
+                    ) : (
+                      <>
+                        {dict.signInBtn} <ArrowRight size={18} strokeWidth={2.2} />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
+              <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: 11, letterSpacing: '0.08em', color: C.muted }}>
+                © 2026 Felege Gion · {dict.version}
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fg-root"
+      data-theme={mode}
+      style={{
+        minHeight: '100vh',
+        backgroundColor: C.cream,
+        color: C.ink,
+        display: 'flex',
+        flexDirection: 'column',
+        fontFamily: FONT_SANS,
+      }}
+    >
+      {styleTag}
+
+      <div className="fg-shell">
+        {/* Desktop Sidebar (always dark for a premium feel) */}
+        <aside className="fg-sidebar">{renderNavPanel(false)}</aside>
+
+        {/* Main Column */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          {/* Mobile Top Header */}
+          <div className="fg-mobile-bar">
+            <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open menu"
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 14,
+                  backgroundColor: C.beige,
+                  border: `1px solid ${C.hairline}`,
+                  color: C.ink,
+                  cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
                 }}
               >
-                <Bus size={20} color={C.ink} strokeWidth={1.8} />
-              </div>
-              <div>
-                <h1
-                  style={{
-                    margin: 0,
-                    fontFamily: FONT_SERIF,
-                    fontSize: 16,
-                    fontWeight: 700,
-                    color: C.ink,
-                  }}
-                >
-                  {dict.brand}
-                </h1>
-                <p style={{ margin: '2px 0 0', fontSize: 11, color: C.muted }}>{dict.subtitle}</p>
-              </div>
-            </div>
+                <Menu size={20} />
+              </button>
 
-            <div
-              style={{
-                padding: '12px 22px',
-                borderBottom: `1px solid ${C.hairline}`,
-                backgroundColor: C.beige,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 12,
-                  color: C.muted,
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <Languages size={14} color={C.goldDeep} /> ቋንቋ / Lang
-              </span>
-              {renderLangToggle(false)}
-            </div>
-
-            <nav style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {navItems.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    type="button"
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    style={{
-                      width: '100%',
-                      padding: '11px 14px',
-                      borderRadius: 10,
-                      fontSize: 12,
-                      fontWeight: isActive ? 700 : 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      backgroundColor: isActive ? C.goldSoft : 'transparent',
-                      color: isActive ? C.ink : C.muted,
-                      border: isActive ? `1px solid ${C.gold}` : '1px solid transparent',
-                    }}
-                  >
-                    <Icon size={15} color={isActive ? C.goldDeep : C.muted} />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 20px',
-              borderTop: `1px solid ${C.hairline}`,
-              backgroundColor: C.beige,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: 12,
-              color: C.muted,
-            }}
-          >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 999,
-                  backgroundColor: C.successDeep,
-                  display: 'inline-block',
-                }}
-              />
-              {dict.neonSync}
-            </span>
-            <button
-              type="button"
-              onClick={() => void fetchData()}
-              title={dict.refreshTitle}
-              style={{
-                padding: 6,
-                borderRadius: 8,
-                backgroundColor: C.card,
-                border: `1px solid ${C.hairline}`,
-                color: C.ink,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <RefreshCw size={14} />
-            </button>
-          </div>
-        </aside>
-
-        {/* Main Column */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          {/* Mobile Top Header */}
-          <div className="fg-mobile-bar">
-            <div
-              style={{
-                padding: '12px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
                 <div
                   style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 9,
-                    backgroundColor: C.gold,
+                    width: 40,
+                    height: 40,
+                    borderRadius: 13,
+                    background: 'radial-gradient(circle at 30% 20%, #2E2511, #0E0C08)',
+                    border: `1px solid ${C.gold}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
-                  <Bus size={18} color={C.ink} strokeWidth={1.8} />
+                  <BrandMark width={28} />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <h1
                     style={{
                       margin: 0,
                       fontFamily: FONT_SERIF,
                       fontSize: 15,
                       fontWeight: 700,
+                      letterSpacing: '0.05em',
                       color: C.ink,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     {dict.brand}
                   </h1>
-                  <p style={{ margin: 0, fontSize: 10, color: C.muted }}>{dict.subtitle}</p>
+                  <p
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 9.5,
+                      letterSpacing: '0.14em',
+                      textTransform: 'uppercase',
+                      color: C.goldDeep,
+                      fontWeight: 700,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {navItems.find((n) => n.id === activeTab)?.label || dict.dashboard}
+                  </p>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {renderLangToggle(true)}
+              {renderThemeToggle(false, true)}
+              {renderLangToggle(true)}
+            </div>
+          </div>
+
+          {mobileMenuOpen && (
+            <div className="fg-drawer-wrap" role="dialog" aria-modal="true" aria-label="Menu">
+              <div className="fg-drawer-backdrop" onClick={() => setMobileMenuOpen(false)} />
+              <div className="fg-drawer">{renderNavPanel(true)}</div>
+            </div>
+          )}
+
+          <nav className="fg-bottom-nav" aria-label="Quick navigation">
+            {[
+              { id: 'dashboard', label: dict.navHome, icon: LayoutDashboard },
+              { id: 'operations', label: dict.navTrips, icon: Calendar },
+              { id: 'fleet', label: dict.navFleet, icon: Bus },
+              { id: 'finance', label: dict.navFinance, icon: DollarSign },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
                 <button
                   type="button"
-                  onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                  aria-label="Toggle Menu"
-                  style={{
-                    padding: 8,
-                    borderRadius: 10,
-                    backgroundColor: C.beige,
-                    border: `1px solid ${C.hairline}`,
-                    color: C.ink,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  style={{ gap: 4 }}
                 >
-                  {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+                  <Icon size={19} strokeWidth={isActive ? 2.1 : 1.7} />
+                  <span>{item.label}</span>
                 </button>
-              </div>
-            </div>
-
-            {mobileMenuOpen && (
-              <div
-                style={{
-                  backgroundColor: C.card,
-                  borderTop: `1px solid ${C.hairline}`,
-                  padding: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                }}
-              >
-                {navItems.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = activeTab === tab.id;
-                  return (
-                    <button
-                      type="button"
-                      key={tab.id}
-                      onClick={() => {
-                        setActiveTab(tab.id);
-                        setMobileMenuOpen(false);
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '11px 12px',
-                        borderRadius: 10,
-                        fontSize: 12,
-                        fontWeight: isActive ? 700 : 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        backgroundColor: isActive ? C.goldSoft : 'transparent',
-                        color: isActive ? C.ink : C.muted,
-                        border: isActive ? `1px solid ${C.gold}` : '1px solid transparent',
-                      }}
-                    >
-                      <Icon size={15} color={isActive ? C.goldDeep : C.muted} />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+              );
+            })}
+            <button type="button" onClick={() => setMobileMenuOpen(true)} style={{ gap: 4 }}>
+              <Menu size={19} strokeWidth={1.7} />
+              <span>{dict.more}</span>
+            </button>
+          </nav>
 
           {/* Desktop Header */}
           <header className="fg-desktop-header">
-            <h2
-              style={{
-                margin: 0,
-                fontFamily: FONT_SERIF,
-                fontSize: 20,
-                fontWeight: 700,
-                color: C.ink,
-              }}
-            >
-              {navItems.find((n) => n.id === activeTab)?.label || dict.dashboard}
-            </h2>
-            <span style={{ fontSize: 12, color: C.muted, fontWeight: 600 }}>{dict.version}</span>
+            <div>
+              <p
+                style={{
+                  margin: '0 0 6px',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  letterSpacing: '0.2em',
+                  textTransform: 'uppercase',
+                  color: C.goldDeep,
+                }}
+              >
+                {dict.brand} · {dict.subtitle}
+              </p>
+              <h2
+                style={{
+                  margin: 0,
+                  fontFamily: FONT_SERIF,
+                  fontSize: 28,
+                  lineHeight: 1.15,
+                  fontWeight: 700,
+                  color: C.ink,
+                }}
+              >
+                {navItems.find((n) => n.id === activeTab)?.label || dict.dashboard}
+              </h2>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              {adminUser?.email && (
+                <span
+                  style={{
+                    fontSize: 12,
+                    color: C.muted,
+                    fontWeight: 600,
+                    maxWidth: 220,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {adminUser.email}
+                </span>
+              )}
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  color: C.goldDeep,
+                  backgroundColor: C.goldSoft,
+                  border: `1px solid ${C.gold}`,
+                  padding: '7px 14px',
+                  borderRadius: 999,
+                }}
+              >
+                {dict.version}
+              </span>
+              {renderLangToggle(false)}
+              {renderThemeToggle()}
+            </div>
           </header>
 
-          <main className="fg-main">
+          <main className="fg-main fg-fade" key={activeTab}>
             {statusMsg && (
               <div
                 style={{
@@ -983,10 +1966,97 @@ export default function App() {
 
             {/* 1. DASHBOARD */}
             {activeTab === 'dashboard' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+                <div
+                  className="fg-hero"
+                  style={{
+                    position: 'relative',
+                    overflow: 'hidden',
+                    borderRadius: 28,
+                    padding: '40px 36px',
+                    background: 'linear-gradient(120deg, #0E0C08 0%, #1E190C 55%, #3A2E10 100%)',
+                    border: `1px solid ${C.hairline}`,
+                    boxShadow: C.shadow,
+                  }}
+                >
+                  <div
+                    aria-hidden
+                    style={{
+                      position: 'absolute',
+                      right: -70,
+                      top: -90,
+                      width: 360,
+                      height: 360,
+                      borderRadius: '50%',
+                      background:
+                        'radial-gradient(circle, rgba(212,175,55,0.40), rgba(212,175,55,0) 65%)',
+                    }}
+                  />
+                  <div className="fg-hero-mark" aria-hidden>
+                    <BrandMark width={260} />
+                  </div>
+                  <p
+                    style={{
+                      position: 'relative',
+                      margin: '0 0 12px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: '0.22em',
+                      textTransform: 'uppercase',
+                      color: '#E2C25A',
+                    }}
+                  >
+                    {dict.heroEyebrow}
+                  </p>
+                  <h2
+                    style={{
+                      position: 'relative',
+                      margin: 0,
+                      maxWidth: 560,
+                      fontFamily: FONT_SERIF,
+                      fontSize: 'clamp(26px, 4vw, 40px)',
+                      lineHeight: 1.15,
+                      fontWeight: 700,
+                      color: '#F6F0E4',
+                    }}
+                  >
+                    {dict.heroTitle}
+                  </h2>
+                  <p
+                    style={{
+                      position: 'relative',
+                      margin: '14px 0 22px',
+                      maxWidth: 500,
+                      fontSize: 14,
+                      lineHeight: 1.65,
+                      color: 'rgba(246,240,228,0.72)',
+                    }}
+                  >
+                    {dict.heroSub}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('operations')}
+                    style={{
+                      position: 'relative',
+                      background: 'linear-gradient(135deg, #D4AF37, #B8962E)',
+                      color: '#16120A',
+                      fontWeight: 800,
+                      fontSize: 13,
+                      padding: '14px 22px',
+                      borderRadius: 14,
+                      border: 'none',
+                      cursor: 'pointer',
+                      boxShadow: '0 10px 24px rgba(201,162,39,0.35)',
+                    }}
+                  >
+                    {dict.scheduleTripBtn}
+                  </button>
+                </div>
+
                 <div className="fg-grid-4">
                   <div style={cardStyle}>
-                    <p style={labelStyle}>{dict.totalTrips}</p>
+                    {statHead(Calendar, dict.totalTrips)}
                     <p
                       style={{
                         margin: '8px 0 0',
@@ -1000,7 +2070,7 @@ export default function App() {
                     </p>
                   </div>
                   <div style={cardStyle}>
-                    <p style={labelStyle}>{dict.activeFleet}</p>
+                    {statHead(Bus, dict.activeFleet)}
                     <p
                       style={{
                         margin: '8px 0 0',
@@ -1014,7 +2084,7 @@ export default function App() {
                     </p>
                   </div>
                   <div style={cardStyle}>
-                    <p style={labelStyle}>{dict.bookings}</p>
+                    {statHead(Users, dict.bookings)}
                     <p
                       style={{
                         margin: '8px 0 0',
@@ -1028,7 +2098,7 @@ export default function App() {
                     </p>
                   </div>
                   <div style={cardStyle}>
-                    <p style={labelStyle}>{dict.totalRevenue}</p>
+                    {statHead(Wallet, dict.totalRevenue)}
                     <p
                       style={{
                         margin: '8px 0 0',
@@ -1071,9 +2141,9 @@ export default function App() {
                       onClick={() => setActiveTab('operations')}
                       style={{
                         backgroundColor: C.gold,
-                        color: C.ink,
-                        fontWeight: 700,
-                        padding: '9px 16px',
+                        color: C.onGold,
+                        fontWeight: 800,
+                        padding: '11px 18px',
                         borderRadius: 10,
                         fontSize: 12,
                         border: `1px solid ${C.goldDark}`,
@@ -2126,7 +3196,7 @@ export default function App() {
                           cursor: 'pointer',
                           whiteSpace: 'nowrap',
                           backgroundColor: active ? C.gold : 'transparent',
-                          color: active ? C.ink : C.muted,
+                          color: active ? C.onGold : C.muted,
                         }}
                       >
                         {item.label}
@@ -2322,6 +3392,80 @@ export default function App() {
                     <span>Sun</span>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* 10. ADMIN ACCOUNT (EDIT EMAIL & PASSWORD) */}
+            {activeTab === 'account' && (
+              <div style={{ ...cardStyle, maxWidth: 640, margin: '0 auto' }}>
+                <h3
+                  style={{
+                    margin: '0 0 6px',
+                    fontFamily: FONT_SERIF,
+                    fontSize: 20,
+                    fontWeight: 700,
+                    color: C.ink,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <KeyRound size={20} color={C.goldDeep} /> {dict.accountHeader}
+                </h3>
+                <p style={{ margin: '0 0 20px', fontSize: 12, color: C.muted }}>
+                  {dict.accountSub}
+                </p>
+
+                <form
+                  onSubmit={handleUpdateCredentials}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+                >
+                  <div>
+                    <label style={labelStyle}>{dict.newEmailLabel}</label>
+                    <input
+                      type="email"
+                      required
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={labelStyle}>{dict.currentPasswordLabel}</label>
+                    <input
+                      type="password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={labelStyle}>{dict.newPasswordLabel}</label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={labelStyle}>{dict.confirmNewPasswordLabel}</label>
+                    <input
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <button type="submit" disabled={savingCredentials} style={goldBtnStyle}>
+                    {savingCredentials ? '...' : dict.saveCredentialsBtn}
+                  </button>
+                </form>
               </div>
             )}
           </main>
