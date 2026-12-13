@@ -1808,30 +1808,34 @@ export class AdminController implements OnModuleInit {
       client?.release();
     }
   }
-  @Post('bookings/proofs/clear')
+ @Post('bookings/proofs/clear')
 async clearBookingProofs(@Body() body: { id?: string; clearAll?: boolean }) {
   await this.ensureTables();
   try {
     if (body?.id) {
-      await this.queryWithRetry(
-        `UPDATE payment_proofs SET cleared_from_admin = TRUE WHERE id::text = $1 OR booking_id::text = $1`,
-        [String(body.id).trim()]
+      const targetId = String(body.id).trim();
+      const res = await this.queryWithRetry(
+        `DELETE FROM payment_proofs
+         WHERE id::text = $1 OR booking_id::text = $1
+         RETURNING id`,
+        [targetId]
       );
-      return { success: true, message: 'Referral link cleared from dashboard.' };
+      return {
+        success: true,
+        deletedCount: res.rowCount || 0,
+        message: `Removed ${res.rowCount || 0} referral link record(s) from database.`,
+      };
     }
 
     const res = await this.queryWithRetry(
-      `UPDATE payment_proofs
-       SET cleared_from_admin = TRUE
-       WHERE COALESCE(cleared_from_admin, FALSE) = FALSE
-         AND COALESCE(status, '') <> 'REVOKED'`
+      `DELETE FROM payment_proofs RETURNING id`
     );
     return {
       success: true,
-      message: `Cleared ${res.rowCount || 0} verified referral link(s).`,
+      deletedCount: res.rowCount || 0,
+      message: `Cleared all ${res.rowCount || 0} referral link record(s) from database.`,
     };
   } catch (err: any) {
     return { success: false, message: err.message };
   }
-}
-}
+}}
