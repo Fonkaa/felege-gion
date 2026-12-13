@@ -252,12 +252,15 @@ export class AdminController implements OnModuleInit {
 
         CREATE TABLE IF NOT EXISTS payments (
           id VARCHAR(100) PRIMARY KEY,
+          booking_id VARCHAR(100),
           amount NUMERIC(10,2) NOT NULL,
           currency VARCHAR(10) DEFAULT 'ETB',
           status VARCHAR(50) DEFAULT 'SUCCESS',
           reference VARCHAR(100),
           created_at TIMESTAMP DEFAULT NOW()
         );
+
+        ALTER TABLE payments ADD COLUMN IF NOT EXISTS booking_id VARCHAR(100);
 
         CREATE TABLE IF NOT EXISTS payment_settings (
           id VARCHAR(100) PRIMARY KEY,
@@ -348,7 +351,8 @@ export class AdminController implements OnModuleInit {
       this.logger.warn(`Seat unique index skipped: ${e?.message ?? e}`);
     }
   }
-private async ensureAuthTables() {
+
+  private async ensureAuthTables() {
     let client: PoolClient | undefined;
     try {
       client = await this.connectWithRetry();
@@ -380,7 +384,8 @@ private async ensureAuthTables() {
       client?.release();
     }
   }
-@Post('auth/admin-login')
+
+  @Post('auth/admin-login')
   async adminLogin(@Body() body: any) {
     await this.ensureAuthTables();
     let client: PoolClient | undefined;
@@ -415,6 +420,7 @@ private async ensureAuthTables() {
       client?.release();
     }
   }
+
   @Post('auth/update-credentials')
   async updateAdminCredentials(@Body() body: any) {
     await this.ensureAuthTables();
@@ -472,6 +478,7 @@ private async ensureAuthTables() {
       client?.release();
     }
   }
+
   // --- AUTHENTICATION ENDPOINTS ---
   @Post('auth/signup')
   async signupUser(@Body() body: any) {
@@ -922,7 +929,7 @@ private async ensureAuthTables() {
     try {
       const plateNumber = String(body?.plateNumber || '').trim();
       const nameCode = String(body?.nameCode || '').trim();
-      const capacity = Number(body?.capacity || 45);
+      const capacity = Number(body?.capacity || 18);
       if (!plateNumber || !nameCode) {
         return { success: false, message: 'Plate number and bus code name are required.' };
       }
@@ -1029,6 +1036,145 @@ private async ensureAuthTables() {
     }
   }
 
+  @Get('bookings/proofs')
+  async getBookingProofs() {
+    await this.ensureTables();
+    try {
+      const res = await this.queryWithRetry(`
+        SELECT
+          pp.id,
+          pp.booking_id,
+          pp.trip_id,
+          pp.provider,
+          pp.raw_link AS referral_link,
+          pp.normalized_link,
+          pp.status AS proof_status,
+          TO_CHAR(pp.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at,
+          b.seat_number,
+          COALESCE(b.passenger_name, 'Passenger') AS passenger_name,
+          b.passenger_phone,
+          b.status,
+          COALESCE(p.amount, t.base_price, 0) AS amount
+        FROM payment_proofs pp
+        LEFT JOIN bookings b ON b.id::text = pp.booking_id::text
+        LEFT JOIN trips t ON t.id::text = COALESCE(pp.trip_id, b.trip_id)::text
+        LEFT JOIN LATERAL (
+          SELECT amount
+          FROM payments pay
+          WHERE pay.booking_id::text = pp.booking_id::text
+          ORDER BY pay.created_at DESC
+          LIMIT 1
+        ) p ON TRUE
+        ORDER BY pp.created_at DESC
+      `);
+      return { success: true, data: res.rows };
+    } catch (err: any) {
+      this.logger.error(`getBookingProofs error: ${err?.message ?? err}`);
+      return { success: false, message: err.message, data: [] };
+    }
+  }
+
+  @Post('bookings/:id/revoke')
+  async revokeBookingOrder(@Param('id') id: string, @Body() body: any) {
+    await this.ensureTables();
+    const targetId = String(id || '').trim();
+    if (!targetId) {
+      return { success: false, message: 'Booking ID is required.' };
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await this.connectWithRetry();
+      await client.query('BEGIN');
+
+      const proofLookup = await client.query(
+        `SELECT id, booking_id, trip_id FROM payment_proofs
+         WHERE id::text = $1 OR booking_id::text = $1 LIMIT 1`,
+        [targetId]
+      );
+
+      const bookingId = proofLookup.rows[0]?.booking_id || targetId;
+      const proofId = proofLookup.rows[0]?.id || null;
+
+      const bookingRes = await client.query(
+        `SELECT id, trip_id, seat_number, status
+         FROM bookings
+         WHERE id::text = $1
+         FOR UPDATE`,
+        [bookingId]
+      );
+
+      if (bookingRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return { success: false, message: 'Booking not found.' };
+      }
+
+      const booking = bookingRes.rows[0];
+      if (String(booking.status || '').toUpperCase() === 'REVOKED') {
+        await client.query('ROLLBACK');
+        return { success: true, message: 'Order is already revoked.' };
+      }
+
+      await client.query(
+        `UPDATE bookings
+         SET status = 'REVOKED'
+         WHERE id::text = $1`,
+        [booking.id]
+      );
+
+      if (proofId) {
+        await client.query(
+          `UPDATE payment_proofs
+           SET status = 'REVOKED'
+           WHERE id::text = $1`,
+          [proofId]
+        );
+      }
+
+      await client.query(
+        `DELETE FROM payments WHERE booking_id::text = $1`,
+        [booking.id]
+      );
+
+      if (booking.trip_id) {
+        await client.query(
+          `UPDATE trips t
+           SET available_seats = LEAST(
+                 COALESCE((SELECT capacity FROM buses WHERE id::text = t.bus_id::text), 18),
+                 COALESCE(t.available_seats, 0) + 1
+               ),
+               status = CASE
+                 WHEN t.status = 'COMPLETED' AND t.created_at > NOW() - INTERVAL '24 hours'
+                 THEN 'SCHEDULED'
+                 ELSE t.status
+               END
+           WHERE t.id::text = $1`,
+          [booking.trip_id]
+        );
+      }
+
+      await client.query('COMMIT');
+      return {
+        success: true,
+        message: 'Order revoked, seat increased by +1, and payment removed.',
+        data: {
+          bookingId: booking.id,
+          tripId: booking.trip_id,
+          seatNumber: booking.seat_number,
+          reason: body?.reason || 'Invalid referral link',
+        },
+      };
+    } catch (err: any) {
+      if (client) {
+        await client.query('ROLLBACK').catch(() => undefined);
+      }
+      this.logger.error(`revokeBookingOrder error: ${err?.message ?? err}`);
+      return { success: false, message: err.message };
+    } finally {
+      client?.release();
+    }
+  }
+
   @Post('bookings')
   async createBooking(@Body() body: any) {
     await this.ensureTables();
@@ -1111,9 +1257,9 @@ private async ensureAuthTables() {
       }
 
       await client.query(
-        `INSERT INTO payments (id, amount, currency, status, reference, created_at)
-         VALUES ($1, $2, 'ETB', 'SUCCESS', $3, NOW())`,
-        [`pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`, amount, paymentRef]
+        `INSERT INTO payments (id, booking_id, amount, currency, status, reference, created_at)
+         VALUES ($1, $2, $3, 'ETB', 'SUCCESS', $4, NOW())`,
+        [`pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`, ids[0], amount, paymentRef]
       );
 
       const tripId = upd.rows[0]?.trip_id;
@@ -1286,9 +1432,9 @@ private async ensureAuthTables() {
       );
 
       await client.query(
-        `INSERT INTO payments (id, amount, currency, status, reference, created_at)
-         VALUES ($1, $2, 'ETB', 'SUCCESS', $3, NOW())`,
-        [paymentId, amount, paymentRef]
+        `INSERT INTO payments (id, booking_id, amount, currency, status, reference, created_at)
+         VALUES ($1, $2, $3, 'ETB', 'SUCCESS', $4, NOW())`,
+        [paymentId, bookingId, amount, paymentRef]
       );
 
       await client.query(
@@ -1350,7 +1496,7 @@ private async ensureAuthTables() {
         LEFT JOIN cities c1 ON r.origin_city_id::text = c1.id::text
         LEFT JOIN cities c2 ON r.destination_city_id::text = c2.id::text
         LEFT JOIN buses bus ON t.bus_id::text = bus.id::text
-        WHERE b.status IN ('VALID', 'CONFIRMED')
+        WHERE b.status IN ('VALID', 'CONFIRMED', 'REVOKED')
           AND RIGHT(REGEXP_REPLACE(COALESCE(b.passenger_phone, ''), '\\D', '', 'g'), 9) = $1
         ORDER BY b.created_at DESC;
       `;
