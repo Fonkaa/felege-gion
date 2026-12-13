@@ -1808,4 +1808,30 @@ export class AdminController implements OnModuleInit {
       client?.release();
     }
   }
+  @Post('bookings/proofs/clear')
+async clearBookingProofs(@Body() body: { id?: string; clearAll?: boolean }) {
+  await this.ensureTables();
+  try {
+    if (body?.id) {
+      await this.queryWithRetry(
+        `UPDATE payment_proofs SET cleared_from_admin = TRUE WHERE id::text = $1 OR booking_id::text = $1`,
+        [String(body.id).trim()]
+      );
+      return { success: true, message: 'Referral link cleared from dashboard.' };
+    }
+
+    const res = await this.queryWithRetry(
+      `UPDATE payment_proofs
+       SET cleared_from_admin = TRUE
+       WHERE COALESCE(cleared_from_admin, FALSE) = FALSE
+         AND COALESCE(status, '') <> 'REVOKED'`
+    );
+    return {
+      success: true,
+      message: `Cleared ${res.rowCount || 0} verified referral link(s).`,
+    };
+  } catch (err: any) {
+    return { success: false, message: err.message };
+  }
+}
 }
